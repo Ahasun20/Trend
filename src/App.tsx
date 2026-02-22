@@ -1,8 +1,8 @@
 import { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Search, Globe, ArrowRight, Loader2, ExternalLink, History, Sparkles, TrendingUp, X, Command, ChevronRight } from 'lucide-react';
+import { Search, Globe, ArrowRight, Loader2, ExternalLink, History, Sparkles, TrendingUp, X, Command, ChevronRight, Copy, Download, Check, Trash2, Zap } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
-import { performResearch, ResearchResult } from './services/geminiService';
+import { performResearch, ResearchResult, getRelatedTopics, getTrendingTopics } from './services/geminiService';
 import { cn } from './utils/cn';
 
 const SUGGESTIONS = [
@@ -16,10 +16,32 @@ export default function App() {
   const [query, setQuery] = useState('');
   const [isSearching, setIsSearching] = useState(false);
   const [result, setResult] = useState<ResearchResult | null>(null);
+  const [relatedTopics, setRelatedTopics] = useState<string[]>([]);
+  const [trendingTopics, setTrendingTopics] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [history, setHistory] = useState<string[]>([]);
   const [showHistory, setShowHistory] = useState(false);
+  const [copied, setCopied] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    // Load trending topics on mount
+    const fetchTrending = async () => {
+      const trending = await getTrendingTopics();
+      setTrendingTopics(trending);
+    };
+    fetchTrending();
+
+    // Load history from local storage
+    const savedHistory = localStorage.getItem('trendpulse_history');
+    if (savedHistory) {
+      setHistory(JSON.parse(savedHistory));
+    }
+  }, []);
+
+  useEffect(() => {
+    localStorage.setItem('trendpulse_history', JSON.stringify(history));
+  }, [history]);
 
   const handleSearch = async (searchQuery: string = query) => {
     if (!searchQuery.trim()) return;
@@ -27,10 +49,15 @@ export default function App() {
     setIsSearching(true);
     setError(null);
     setResult(null);
+    setRelatedTopics([]);
     
     try {
       const data = await performResearch(searchQuery);
       setResult(data);
+      
+      // Fetch related topics in background
+      getRelatedTopics(data.text).then(setRelatedTopics);
+
       setHistory(prev => {
         const newHistory = [searchQuery, ...prev.filter(h => h !== searchQuery)];
         return newHistory.slice(0, 10);
@@ -41,6 +68,31 @@ export default function App() {
     } finally {
       setIsSearching(false);
     }
+  };
+
+  const copyToClipboard = () => {
+    if (!result) return;
+    navigator.clipboard.writeText(result.text);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  const downloadMarkdown = () => {
+    if (!result) return;
+    const blob = new Blob([result.text], { type: 'text/markdown' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `research-${query.toLowerCase().replace(/\s+/g, '-')}.md`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  const clearHistory = () => {
+    setHistory([]);
+    localStorage.removeItem('trendpulse_history');
   };
 
   useEffect(() => {
@@ -61,9 +113,18 @@ export default function App() {
           <p className="text-[10px] font-mono uppercase tracking-widest text-ink/40">Intelligence Engine</p>
         </div>
         
-        <div className="flex-1 overflow-y-auto p-4 space-y-6">
+        <div className="flex-1 overflow-y-auto p-4 space-y-8">
+          {/* Recent Research */}
           <div>
-            <h3 className="text-[10px] font-mono uppercase tracking-widest text-ink/40 mb-4 px-2">Recent Research</h3>
+            <div className="flex items-center justify-between mb-4 px-2">
+              <h3 className="text-[10px] font-mono uppercase tracking-widest text-ink/40">Recent Research</h3>
+              {history.length > 0 && (
+                <button onClick={clearHistory} className="text-[10px] font-mono text-ink/20 hover:text-red-500 transition-colors flex items-center gap-1">
+                  <Trash2 className="w-2.5 h-2.5" />
+                  CLEAR
+                </button>
+              )}
+            </div>
             <div className="space-y-1">
               {history.length === 0 ? (
                 <p className="px-2 text-sm text-ink/30 italic">No recent searches</p>
@@ -85,22 +146,32 @@ export default function App() {
             </div>
           </div>
 
+          {/* Trending Now */}
           <div>
-            <h3 className="text-[10px] font-mono uppercase tracking-widest text-ink/40 mb-4 px-2">Quick Start</h3>
+            <h3 className="text-[10px] font-mono uppercase tracking-widest text-ink/40 mb-4 px-2 flex items-center gap-2">
+              <Zap className="w-3 h-3 text-amber-500" />
+              Trending Now
+            </h3>
             <div className="space-y-1">
-              {SUGGESTIONS.map((s) => (
-                <button
-                  key={s}
-                  onClick={() => {
-                    setQuery(s);
-                    handleSearch(s);
-                  }}
-                  className="w-full flex items-center justify-between p-2 rounded-lg hover:bg-ink/5 transition-colors text-left group"
-                >
-                  <span className="text-sm text-ink/60 group-hover:text-ink truncate">{s}</span>
-                  <ChevronRight className="w-3 h-3 text-ink/0 group-hover:text-ink/20 transition-all" />
-                </button>
-              ))}
+              {trendingTopics.length === 0 ? (
+                <div className="px-2 space-y-2">
+                  {[1, 2, 3].map(i => <div key={i} className="h-4 bg-ink/5 rounded animate-pulse w-full" />)}
+                </div>
+              ) : (
+                trendingTopics.map((s) => (
+                  <button
+                    key={s}
+                    onClick={() => {
+                      setQuery(s);
+                      handleSearch(s);
+                    }}
+                    className="w-full flex items-center justify-between p-2 rounded-lg hover:bg-ink/5 transition-colors text-left group"
+                  >
+                    <span className="text-xs text-ink/60 group-hover:text-ink line-clamp-2">{s}</span>
+                    <ChevronRight className="w-3 h-3 text-ink/0 group-hover:text-ink/20 transition-all shrink-0" />
+                  </button>
+                ))
+              )}
             </div>
           </div>
         </div>
@@ -227,13 +298,34 @@ export default function App() {
                 {/* Main Content Card */}
                 <div className="bg-white border border-line rounded-[2.5rem] shadow-2xl shadow-ink/5 overflow-hidden">
                   <div className="px-10 py-12">
-                    <div className="flex items-center gap-4 mb-10">
-                      <div className="w-12 h-12 rounded-2xl bg-accent/10 flex items-center justify-center">
-                        <TrendingUp className="w-6 h-6 text-accent" />
+                    <div className="flex items-center justify-between mb-10">
+                      <div className="flex items-center gap-4">
+                        <div className="w-12 h-12 rounded-2xl bg-accent/10 flex items-center justify-center">
+                          <TrendingUp className="w-6 h-6 text-accent" />
+                        </div>
+                        <div>
+                          <h2 className="text-3xl font-serif italic font-bold tracking-tight">Executive Summary</h2>
+                          <p className="text-[10px] font-mono uppercase tracking-widest text-ink/30">Intelligence Report &bull; {new Date().toLocaleDateString()}</p>
+                        </div>
                       </div>
-                      <div>
-                        <h2 className="text-3xl font-serif italic font-bold tracking-tight">Executive Summary</h2>
-                        <p className="text-[10px] font-mono uppercase tracking-widest text-ink/30">Intelligence Report &bull; {new Date().toLocaleDateString()}</p>
+                      
+                      <div className="flex items-center gap-2">
+                        <button 
+                          onClick={copyToClipboard}
+                          className="p-2.5 rounded-xl border border-line hover:bg-ink/5 transition-all text-ink/40 hover:text-ink flex items-center gap-2"
+                          title="Copy to clipboard"
+                        >
+                          {copied ? <Check className="w-4 h-4 text-accent" /> : <Copy className="w-4 h-4" />}
+                          <span className="text-xs font-medium hidden sm:inline">{copied ? 'Copied' : 'Copy'}</span>
+                        </button>
+                        <button 
+                          onClick={downloadMarkdown}
+                          className="p-2.5 rounded-xl border border-line hover:bg-ink/5 transition-all text-ink/40 hover:text-ink flex items-center gap-2"
+                          title="Download as Markdown"
+                        >
+                          <Download className="w-4 h-4" />
+                          <span className="text-xs font-medium hidden sm:inline">Export</span>
+                        </button>
                       </div>
                     </div>
 
@@ -282,12 +374,44 @@ export default function App() {
                   )}
                 </div>
 
+                {/* Related Topics Section */}
+                {relatedTopics.length > 0 && (
+                  <motion.div 
+                    initial={{ opacity: 0, y: 20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className="space-y-6"
+                  >
+                    <h3 className="text-xs font-mono uppercase tracking-widest text-ink/40 flex items-center gap-2 px-4">
+                      <Sparkles className="w-4 h-4 text-accent" />
+                      Deep Dive: Related Questions
+                    </h3>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      {relatedTopics.map((topic, i) => (
+                        <button
+                          key={i}
+                          onClick={() => {
+                            setQuery(topic);
+                            handleSearch(topic);
+                          }}
+                          className="flex items-center justify-between p-6 rounded-3xl bg-white border border-line hover:border-accent/20 hover:shadow-xl transition-all text-left group"
+                        >
+                          <span className="text-sm font-medium text-ink/70 group-hover:text-ink leading-relaxed pr-4">
+                            {topic}
+                          </span>
+                          <ArrowRight className="w-4 h-4 text-ink/10 group-hover:text-accent transition-all shrink-0" />
+                        </button>
+                      ))}
+                    </div>
+                  </motion.div>
+                )}
+
                 {/* Footer Action */}
                 <div className="flex justify-center pb-12">
                   <button 
                     onClick={() => {
                       setResult(null);
                       setQuery('');
+                      setRelatedTopics([]);
                       window.scrollTo({ top: 0, behavior: 'smooth' });
                     }}
                     className="flex items-center gap-2 px-6 py-3 rounded-full border border-line hover:bg-white transition-all text-sm font-medium text-ink/40 hover:text-ink"
@@ -321,28 +445,39 @@ export default function App() {
             >
               <div className="p-6 border-b border-line flex items-center justify-between">
                 <h2 className="font-serif italic font-bold text-xl">History</h2>
-                <button onClick={() => setShowHistory(false)} className="p-2 rounded-lg hover:bg-ink/5">
-                  <X className="w-5 h-5" />
-                </button>
+                <div className="flex items-center gap-2">
+                  {history.length > 0 && (
+                    <button onClick={clearHistory} className="p-2 rounded-lg hover:bg-red-50 text-red-500">
+                      <Trash2 className="w-5 h-5" />
+                    </button>
+                  )}
+                  <button onClick={() => setShowHistory(false)} className="p-2 rounded-lg hover:bg-ink/5">
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
               </div>
               <div className="flex-1 overflow-y-auto p-4 space-y-6">
                 <div>
                   <h3 className="text-[10px] font-mono uppercase tracking-widest text-ink/40 mb-4 px-2">Recent Research</h3>
                   <div className="space-y-1">
-                    {history.map((h, i) => (
-                      <button
-                        key={i}
-                        onClick={() => {
-                          setQuery(h);
-                          handleSearch(h);
-                          setShowHistory(false);
-                        }}
-                        className="w-full flex items-center gap-3 p-3 rounded-xl hover:bg-ink/5 transition-colors text-left group"
-                      >
-                        <Search className="w-4 h-4 text-ink/20 group-hover:text-accent" />
-                        <span className="text-sm text-ink/60 group-hover:text-ink truncate">{h}</span>
-                      </button>
-                    ))}
+                    {history.length === 0 ? (
+                      <p className="px-2 text-sm text-ink/30 italic">No recent searches</p>
+                    ) : (
+                      history.map((h, i) => (
+                        <button
+                          key={i}
+                          onClick={() => {
+                            setQuery(h);
+                            handleSearch(h);
+                            setShowHistory(false);
+                          }}
+                          className="w-full flex items-center gap-3 p-3 rounded-xl hover:bg-ink/5 transition-colors text-left group"
+                        >
+                          <Search className="w-4 h-4 text-ink/20 group-hover:text-accent" />
+                          <span className="text-sm text-ink/60 group-hover:text-ink truncate">{h}</span>
+                        </button>
+                      ))
+                    )}
                   </div>
                 </div>
               </div>
