@@ -1,0 +1,5 @@
+{
+  "name": "TrendPulse",
+  "description": "Real-time research assistant powered by Gemini 3 Flash and Google Search grounding for up-to-the-minute insights.",
+  "requestFramePermissions": []
+}
