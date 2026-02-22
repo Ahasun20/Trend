@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Search, Globe, ArrowRight, Loader2, ExternalLink, History, Sparkles, TrendingUp } from 'lucide-react';
+import { Search, Globe, ArrowRight, Loader2, ExternalLink, History, Sparkles, TrendingUp, X, Command, ChevronRight } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import { performResearch, ResearchResult } from './services/geminiService';
 import { cn } from './utils/cn';
@@ -18,6 +18,7 @@ export default function App() {
   const [result, setResult] = useState<ResearchResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [history, setHistory] = useState<string[]>([]);
+  const [showHistory, setShowHistory] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const handleSearch = async (searchQuery: string = query) => {
@@ -30,7 +31,10 @@ export default function App() {
     try {
       const data = await performResearch(searchQuery);
       setResult(data);
-      setHistory(prev => [searchQuery, ...prev.slice(0, 4)]);
+      setHistory(prev => {
+        const newHistory = [searchQuery, ...prev.filter(h => h !== searchQuery)];
+        return newHistory.slice(0, 10);
+      });
     } catch (err) {
       setError("Failed to fetch research data. Please try again.");
       console.error(err);
@@ -46,61 +50,44 @@ export default function App() {
   }, [result]);
 
   return (
-    <div className="min-h-screen flex flex-col items-center px-4 py-12 md:py-24">
-      {/* Header */}
-      <motion.div 
-        initial={{ opacity: 0, y: -20 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="text-center mb-12"
-      >
-        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-accent/10 text-accent text-xs font-semibold mb-4">
-          <Sparkles className="w-3 h-3" />
-          <span>Powered by Gemini 3 Flash & Google Search</span>
-        </div>
-        <h1 className="text-5xl md:text-7xl font-bold tracking-tighter mb-4">
-          Trend<span className="text-accent">Pulse</span>
-        </h1>
-        <p className="text-ink/60 text-lg max-w-2xl mx-auto">
-          Deep-dive into any topic with real-time web grounding. Accurate, cited, and up-to-the-minute.
-        </p>
-      </motion.div>
-
-      {/* Search Bar */}
-      <motion.div 
-        layout
-        className="w-full max-w-3xl relative z-10"
-      >
-        <div className="relative group">
-          <div className="absolute inset-y-0 left-4 flex items-center pointer-events-none">
-            <Search className="w-5 h-5 text-ink/40 group-focus-within:text-accent transition-colors" />
+    <div className="min-h-screen flex flex-col md:flex-row grid-bg">
+      {/* Sidebar - Desktop Only */}
+      <aside className="hidden md:flex w-72 flex-col border-r border-line bg-white/50 backdrop-blur-sm sticky top-0 h-screen">
+        <div className="p-6 border-b border-line">
+          <div className="flex items-center gap-2 mb-1">
+            <TrendingUp className="w-5 h-5 text-accent" />
+            <span className="font-serif italic font-bold text-xl tracking-tight">TrendPulse</span>
           </div>
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
-            placeholder="Ask anything... 'What's happening in tech today?'"
-            className="w-full pl-12 pr-32 py-5 bg-card border border-ink/10 rounded-2xl shadow-xl focus:outline-none focus:ring-2 focus:ring-accent/20 focus:border-accent transition-all text-lg"
-          />
-          <button
-            onClick={() => handleSearch()}
-            disabled={isSearching || !query.trim()}
-            className="absolute right-3 top-1/2 -translate-y-1/2 px-6 py-2.5 bg-ink text-white rounded-xl font-medium hover:bg-ink/90 disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center gap-2"
-          >
-            {isSearching ? <Loader2 className="w-4 h-4 animate-spin" /> : <ArrowRight className="w-4 h-4" />}
-            <span>{isSearching ? 'Searching' : 'Research'}</span>
-          </button>
+          <p className="text-[10px] font-mono uppercase tracking-widest text-ink/40">Intelligence Engine</p>
         </div>
+        
+        <div className="flex-1 overflow-y-auto p-4 space-y-6">
+          <div>
+            <h3 className="text-[10px] font-mono uppercase tracking-widest text-ink/40 mb-4 px-2">Recent Research</h3>
+            <div className="space-y-1">
+              {history.length === 0 ? (
+                <p className="px-2 text-sm text-ink/30 italic">No recent searches</p>
+              ) : (
+                history.map((h, i) => (
+                  <button
+                    key={i}
+                    onClick={() => {
+                      setQuery(h);
+                      handleSearch(h);
+                    }}
+                    className="w-full flex items-center gap-3 p-2 rounded-lg hover:bg-ink/5 transition-colors text-left group"
+                  >
+                    <Search className="w-3.5 h-3.5 text-ink/20 group-hover:text-accent" />
+                    <span className="text-sm text-ink/60 group-hover:text-ink truncate">{h}</span>
+                  </button>
+                ))
+              )}
+            </div>
+          </div>
 
-        {/* Suggestions */}
-        <AnimatePresence>
-          {!result && !isSearching && (
-            <motion.div 
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="mt-6 flex flex-wrap gap-2 justify-center"
-            >
+          <div>
+            <h3 className="text-[10px] font-mono uppercase tracking-widest text-ink/40 mb-4 px-2">Quick Start</h3>
+            <div className="space-y-1">
               {SUGGESTIONS.map((s) => (
                 <button
                   key={s}
@@ -108,126 +95,261 @@ export default function App() {
                     setQuery(s);
                     handleSearch(s);
                   }}
-                  className="px-4 py-2 rounded-full bg-ink/5 hover:bg-ink/10 text-sm text-ink/70 transition-colors border border-transparent hover:border-ink/10"
+                  className="w-full flex items-center justify-between p-2 rounded-lg hover:bg-ink/5 transition-colors text-left group"
                 >
-                  {s}
+                  <span className="text-sm text-ink/60 group-hover:text-ink truncate">{s}</span>
+                  <ChevronRight className="w-3 h-3 text-ink/0 group-hover:text-ink/20 transition-all" />
                 </button>
               ))}
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </motion.div>
-
-      {/* Results Area */}
-      <div className="w-full max-w-4xl mt-16 space-y-8" ref={scrollRef}>
-        {isSearching && (
-          <motion.div 
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            className="flex flex-col items-center justify-center py-20 space-y-4"
-          >
-            <div className="relative">
-              <div className="w-16 h-16 border-4 border-accent/20 border-t-accent rounded-full animate-spin" />
-              <Globe className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-6 h-6 text-accent animate-pulse" />
             </div>
-            <p className="text-ink/60 font-medium animate-pulse">Scanning the web for real-time data...</p>
-          </motion.div>
-        )}
-
-        {error && (
-          <div className="p-4 bg-red-50 border border-red-100 text-red-600 rounded-xl text-center">
-            {error}
           </div>
-        )}
+        </div>
 
-        {result && (
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="bg-card border border-ink/10 rounded-3xl shadow-2xl overflow-hidden"
+        <div className="p-4 border-t border-line">
+          <div className="p-3 rounded-xl bg-accent/5 border border-accent/10">
+            <div className="flex items-center gap-2 mb-2">
+              <Sparkles className="w-3.5 h-3.5 text-accent" />
+              <span className="text-xs font-bold text-accent">Pro Tip</span>
+            </div>
+            <p className="text-[11px] text-accent/70 leading-relaxed">
+              Use specific dates or regions for more targeted research results.
+            </p>
+          </div>
+        </div>
+      </aside>
+
+      {/* Main Content */}
+      <main className="flex-1 flex flex-col min-w-0">
+        {/* Mobile Header */}
+        <header className="md:hidden flex items-center justify-between p-4 border-b border-line bg-white sticky top-0 z-50">
+          <div className="flex items-center gap-2">
+            <TrendingUp className="w-5 h-5 text-accent" />
+            <span className="font-serif italic font-bold text-lg tracking-tight">TrendPulse</span>
+          </div>
+          <button 
+            onClick={() => setShowHistory(!showHistory)}
+            className="p-2 rounded-lg hover:bg-ink/5"
           >
-            {/* Result Header */}
-            <div className="px-8 py-6 border-bottom border-ink/5 bg-bg/50 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="p-2 bg-accent/10 rounded-lg">
-                  <TrendingUp className="w-5 h-5 text-accent" />
-                </div>
-                <h2 className="font-bold text-xl">Research Summary</h2>
-              </div>
-              <div className="text-xs font-mono text-ink/40 uppercase tracking-widest">
-                Verified Grounding
-              </div>
-            </div>
+            <History className="w-5 h-5 text-ink/60" />
+          </button>
+        </header>
 
-            {/* Result Content */}
-            <div className="px-8 py-10">
-              <div className="markdown-body prose prose-slate max-w-none">
-                <ReactMarkdown>{result.text}</ReactMarkdown>
-              </div>
-            </div>
-
-            {/* Sources */}
-            {result.sources.length > 0 && (
-              <div className="px-8 py-6 bg-bg/30 border-t border-ink/5">
-                <h3 className="text-xs font-bold text-ink/40 uppercase tracking-widest mb-4 flex items-center gap-2">
-                  <Globe className="w-3 h-3" />
-                  Sources & Citations
-                </h3>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  {result.sources.map((source, idx) => (
-                    <a
-                      key={idx}
-                      href={source.uri}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex items-center justify-between p-3 rounded-xl bg-white border border-ink/5 hover:border-accent/30 hover:shadow-md transition-all group"
-                    >
-                      <span className="text-sm font-medium text-ink/70 truncate mr-4 group-hover:text-accent">
-                        {source.title || source.uri}
-                      </span>
-                      <ExternalLink className="w-4 h-4 text-ink/20 group-hover:text-accent shrink-0" />
-                    </a>
-                  ))}
-                </div>
-              </div>
+        <div className="flex-1 max-w-5xl w-full mx-auto px-4 py-8 md:py-16">
+          {/* Hero Section - Only show if no result */}
+          <AnimatePresence mode="wait">
+            {!result && !isSearching && (
+              <motion.div 
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -20 }}
+                className="text-center mb-16"
+              >
+                <h1 className="text-5xl md:text-8xl font-serif italic font-bold tracking-tighter mb-6">
+                  Research <span className="text-accent">Redefined.</span>
+                </h1>
+                <p className="text-ink/50 text-xl max-w-2xl mx-auto font-light leading-relaxed">
+                  Harness the power of Gemini 3 Flash with real-time Google Search grounding to uncover deep insights instantly.
+                </p>
+              </motion.div>
             )}
-          </motion.div>
-        )}
+          </AnimatePresence>
 
-        {/* History / Recent Searches */}
-        {history.length > 0 && !isSearching && (
-          <motion.div 
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            className="pt-12 border-t border-ink/5"
-          >
-            <h3 className="text-sm font-bold text-ink/40 uppercase tracking-widest mb-6 flex items-center gap-2">
-              <History className="w-4 h-4" />
-              Recent Research
-            </h3>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {history.map((h, i) => (
+          {/* Search Section */}
+          <div className={cn(
+            "w-full transition-all duration-500 ease-in-out",
+            result || isSearching ? "mb-12" : "mb-24"
+          )}>
+            <div className="relative group max-w-3xl mx-auto">
+              <div className="absolute inset-y-0 left-5 flex items-center pointer-events-none">
+                <Search className="w-6 h-6 text-ink/20 group-focus-within:text-accent transition-colors" />
+              </div>
+              <input
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
+                placeholder="What would you like to research today?"
+                className="w-full pl-14 pr-36 py-6 bg-white border border-line rounded-3xl shadow-2xl shadow-ink/5 focus:outline-none focus:ring-4 focus:ring-accent/5 focus:border-accent transition-all text-xl font-light placeholder:text-ink/20"
+              />
+              <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-2">
+                <div className="hidden sm:flex items-center gap-1 px-2 py-1 rounded-md bg-ink/5 border border-ink/10 text-[10px] font-mono text-ink/30 mr-2">
+                  <Command className="w-2.5 h-2.5" />
+                  <span>ENTER</span>
+                </div>
                 <button
-                  key={i}
-                  onClick={() => {
-                    setQuery(h);
-                    handleSearch(h);
-                  }}
-                  className="flex items-center gap-3 p-4 rounded-2xl bg-card border border-ink/5 hover:border-accent/20 hover:shadow-lg transition-all text-left group"
+                  onClick={() => handleSearch()}
+                  disabled={isSearching || !query.trim()}
+                  className="px-6 py-3 bg-ink text-white rounded-2xl font-medium hover:bg-ink/90 disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center gap-2 shadow-lg shadow-ink/20"
                 >
-                  <Search className="w-4 h-4 text-ink/20 group-hover:text-accent" />
-                  <span className="text-sm font-medium text-ink/60 group-hover:text-ink truncate">{h}</span>
+                  {isSearching ? <Loader2 className="w-4 h-4 animate-spin" /> : <ArrowRight className="w-4 h-4" />}
+                  <span className="hidden sm:inline">{isSearching ? 'Processing' : 'Analyze'}</span>
                 </button>
-              ))}
+              </div>
             </div>
-          </motion.div>
-        )}
-      </div>
+          </div>
 
-      {/* Footer */}
-      <footer className="mt-auto pt-24 pb-8 text-center text-ink/30 text-xs font-mono uppercase tracking-widest">
-        TrendPulse &copy; 2026 &bull; Real-time Intelligence
-      </footer>
+          {/* Results Area */}
+          <div className="space-y-12" ref={scrollRef}>
+            {isSearching && (
+              <motion.div 
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                className="flex flex-col items-center justify-center py-32 space-y-6"
+              >
+                <div className="relative">
+                  <div className="w-24 h-24 border-2 border-accent/10 border-t-accent rounded-full animate-spin" />
+                  <Globe className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-8 h-8 text-accent animate-pulse" />
+                </div>
+                <div className="text-center">
+                  <p className="text-ink/60 font-serif italic text-xl mb-1">Synthesizing real-time data</p>
+                  <p className="text-[10px] font-mono uppercase tracking-[0.2em] text-ink/30">Cross-referencing verified sources</p>
+                </div>
+              </motion.div>
+            )}
+
+            {error && (
+              <motion.div 
+                initial={{ opacity: 0, scale: 0.95 }}
+                animate={{ opacity: 1, scale: 1 }}
+                className="p-6 bg-red-50 border border-red-100 text-red-600 rounded-2xl text-center flex items-center justify-center gap-3"
+              >
+                <X className="w-5 h-5" />
+                <span className="font-medium">{error}</span>
+              </motion.div>
+            )}
+
+            {result && (
+              <motion.div
+                initial={{ opacity: 0, y: 40 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="space-y-12"
+              >
+                {/* Main Content Card */}
+                <div className="bg-white border border-line rounded-[2.5rem] shadow-2xl shadow-ink/5 overflow-hidden">
+                  <div className="px-10 py-12">
+                    <div className="flex items-center gap-4 mb-10">
+                      <div className="w-12 h-12 rounded-2xl bg-accent/10 flex items-center justify-center">
+                        <TrendingUp className="w-6 h-6 text-accent" />
+                      </div>
+                      <div>
+                        <h2 className="text-3xl font-serif italic font-bold tracking-tight">Executive Summary</h2>
+                        <p className="text-[10px] font-mono uppercase tracking-widest text-ink/30">Intelligence Report &bull; {new Date().toLocaleDateString()}</p>
+                      </div>
+                    </div>
+
+                    <div className="markdown-body prose prose-slate max-w-none">
+                      <ReactMarkdown>{result.text}</ReactMarkdown>
+                    </div>
+                  </div>
+
+                  {/* Sources Footer */}
+                  {result.sources.length > 0 && (
+                    <div className="px-10 py-10 bg-bg/50 border-t border-line">
+                      <div className="flex items-center justify-between mb-8">
+                        <h3 className="text-xs font-mono uppercase tracking-widest text-ink/40 flex items-center gap-2">
+                          <Globe className="w-4 h-4" />
+                          Verified Grounding Sources
+                        </h3>
+                        <span className="px-2 py-1 rounded bg-accent/10 text-[10px] font-bold text-accent uppercase tracking-tighter">
+                          {result.sources.length} Citations
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                        {result.sources.map((source, idx) => (
+                          <a
+                            key={idx}
+                            href={source.uri}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="group flex flex-col p-4 rounded-2xl bg-white border border-line hover:border-accent/30 hover:shadow-xl transition-all"
+                          >
+                            <div className="flex items-center justify-between mb-2">
+                              <div className="w-6 h-6 rounded bg-ink/5 flex items-center justify-center text-[10px] font-mono text-ink/40">
+                                {idx + 1}
+                              </div>
+                              <ExternalLink className="w-3.5 h-3.5 text-ink/10 group-hover:text-accent transition-colors" />
+                            </div>
+                            <span className="text-sm font-semibold text-ink/80 group-hover:text-accent line-clamp-2 leading-snug">
+                              {source.title || "Untitled Source"}
+                            </span>
+                            <span className="mt-2 text-[10px] text-ink/30 truncate font-mono">
+                              {new URL(source.uri).hostname}
+                            </span>
+                          </a>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Footer Action */}
+                <div className="flex justify-center pb-12">
+                  <button 
+                    onClick={() => {
+                      setResult(null);
+                      setQuery('');
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    className="flex items-center gap-2 px-6 py-3 rounded-full border border-line hover:bg-white transition-all text-sm font-medium text-ink/40 hover:text-ink"
+                  >
+                    Start New Research
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </motion.div>
+            )}
+          </div>
+        </div>
+      </main>
+
+      {/* Mobile History Drawer */}
+      <AnimatePresence>
+        {showHistory && (
+          <>
+            <motion.div 
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setShowHistory(false)}
+              className="fixed inset-0 bg-ink/20 backdrop-blur-sm z-[60] md:hidden"
+            />
+            <motion.div 
+              initial={{ x: '100%' }}
+              animate={{ x: 0 }}
+              exit={{ x: '100%' }}
+              className="fixed inset-y-0 right-0 w-80 bg-white z-[70] md:hidden shadow-2xl flex flex-col"
+            >
+              <div className="p-6 border-b border-line flex items-center justify-between">
+                <h2 className="font-serif italic font-bold text-xl">History</h2>
+                <button onClick={() => setShowHistory(false)} className="p-2 rounded-lg hover:bg-ink/5">
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+              <div className="flex-1 overflow-y-auto p-4 space-y-6">
+                <div>
+                  <h3 className="text-[10px] font-mono uppercase tracking-widest text-ink/40 mb-4 px-2">Recent Research</h3>
+                  <div className="space-y-1">
+                    {history.map((h, i) => (
+                      <button
+                        key={i}
+                        onClick={() => {
+                          setQuery(h);
+                          handleSearch(h);
+                          setShowHistory(false);
+                        }}
+                        className="w-full flex items-center gap-3 p-3 rounded-xl hover:bg-ink/5 transition-colors text-left group"
+                      >
+                        <Search className="w-4 h-4 text-ink/20 group-hover:text-accent" />
+                        <span className="text-sm text-ink/60 group-hover:text-ink truncate">{h}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
